@@ -82,6 +82,10 @@ fn image(ui: &egui::Ui, staged: &mut Staged) -> Option<egui::Image<'static>> {
         Pending::File(path) if Pending::is_picture_file(path) => {
             Some(widgets::file_image(ui, path))
         }
+        Pending::File(path) | Pending::Document(path) if crate::pdf::is_pdf("", "", Some(path)) => {
+            crate::pdf::thumbnail_texture(ui.ctx(), path, 900)
+                .map(|handle| egui::Image::from_texture(&handle))
+        }
         _ => None,
     }
 }

@@ -679,6 +679,8 @@ pub struct App {
     pub motion_playing: Option<(ChatId, String)>,
     /// Sticker currently shown large.
     pub sticker_view: Option<crate::image_preview::StickerPreview>,
+    /// PDF currently shown in the in-app viewer.
+    pub pdf_preview: Option<crate::ui::pdf_preview::PdfPreviewState>,
     /// Photos and playable videos of the open chat, oldest first, as the viewer
     /// album lists them. Loaded when the viewer opens.
     pub viewer_media: Vec<crate::model::MediaItem>,
@@ -1679,6 +1681,7 @@ impl App {
             image_preview: None,
             motion_playing: None,
             sticker_view: None,
+            pdf_preview: None,
             viewer_media: Vec::new(),
             viewer_media_chat: None,
             viewer_media_state: HashMap::new(),
@@ -7958,6 +7961,20 @@ impl App {
             }
             Action::CloseStickerPreview => {
                 self.sticker_view = None;
+                self.refocus_composer(ctx);
+            }
+            Action::OpenPdfPreview { path, title } => {
+                if path.is_file() {
+                    self.pdf_preview =
+                        Some(crate::ui::pdf_preview::PdfPreviewState::new(path, title));
+                    self.dialog = None;
+                    self.picker = None;
+                    self.image_preview = None;
+                    self.sticker_view = None;
+                }
+            }
+            Action::ClosePdfPreview => {
+                self.pdf_preview = None;
                 self.refocus_composer(ctx);
             }
             Action::ViewImage { message, card } => {

@@ -28,6 +28,10 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         sticker_view_keys(app, ctx);
         return;
     }
+    if app.pdf_preview.is_some() {
+        pdf_preview_keys(app, ctx);
+        return;
+    }
     let editing_text = ctx.text_edit_focused();
     let find = find_action(app);
     let archive = archive_action(app);
@@ -988,6 +992,50 @@ fn sticker_view_keys(app: &mut App, ctx: &egui::Context) {
     });
     if close {
         app.actions.push(Action::CloseStickerPreview);
+    }
+}
+
+/// Handles keys while a PDF is open in the in-app viewer: Escape closes it,
+/// Left/Right or PageUp/PageDown step pages, +/-/0 adjust zoom, and no
+/// chat shortcut or typing reaches the chat behind it.
+fn pdf_preview_keys(app: &mut App, ctx: &egui::Context) {
+    let (close, prev, next, zoom_in, zoom_out, zoom_reset) = ctx.input_mut(|input| {
+        let close = input.consume_key(Modifiers::NONE, Key::Escape);
+        let prev = input.consume_key(Modifiers::NONE, Key::ArrowLeft)
+            || input.consume_key(Modifiers::NONE, Key::PageUp);
+        let next = input.consume_key(Modifiers::NONE, Key::ArrowRight)
+            || input.consume_key(Modifiers::NONE, Key::PageDown);
+        let zoom_in = input.consume_key(Modifiers::NONE, Key::Plus)
+            || input.consume_key(Modifiers::NONE, Key::Equals)
+            || input.consume_key(Modifiers::COMMAND, Key::Plus)
+            || input.consume_key(Modifiers::COMMAND, Key::Equals);
+        let zoom_out = input.consume_key(Modifiers::NONE, Key::Minus)
+            || input.consume_key(Modifiers::COMMAND, Key::Minus);
+        let zoom_reset = input.consume_key(Modifiers::NONE, Key::Num0)
+            || input.consume_key(Modifiers::COMMAND, Key::Num0);
+        input
+            .events
+            .retain(|event| !crate::image_preview::consumes_key(event));
+        (close, prev, next, zoom_in, zoom_out, zoom_reset)
+    });
+    if close {
+        app.actions.push(Action::ClosePdfPreview);
+    } else if let Some(preview) = &mut app.pdf_preview {
+        if prev {
+            preview.prev_page();
+        }
+        if next {
+            preview.next_page();
+        }
+        if zoom_in {
+            preview.zoom_in();
+        }
+        if zoom_out {
+            preview.zoom_out();
+        }
+        if zoom_reset {
+            preview.reset_zoom();
+        }
     }
 }
 
