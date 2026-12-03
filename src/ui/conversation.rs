@@ -11194,7 +11194,10 @@ fn attachment(
                 } else if let Some(bytes) = message.thumbnail.as_deref() {
                     let (rect, _) = ui.allocate_exact_size(preview_size, Sense::hover());
                     ui.painter().rect_filled(rect, rounding, Color32::WHITE);
-                    egui::Image::from_bytes(thumbnail_uri(&message.id, bytes), bytes.to_vec())
+                    egui::Image::from_bytes(
+                        thumbnail_uri(ui.ctx(), &view.chat.id, &message.id, bytes),
+                        bytes.to_vec(),
+                    )
                         .maintain_aspect_ratio(false)
                         .corner_radius(rounding)
                         .paint_at(ui, rect);
