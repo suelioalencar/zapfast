@@ -8,7 +8,62 @@
 //! showing the file in its folder, so the reader always ends up somewhere, or
 //! learns that nothing worked.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// Finds `qlite.exe` on Windows (next to `zapfast.exe`, in `%LOCALAPPDATA%\Programs\qlite`,
+/// `%LOCALAPPDATA%\qlite`, `%ProgramFiles%\qlite`, or `PATH`).
+#[cfg(windows)]
+pub fn find_qlite() -> Option<PathBuf> {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let beside = dir.join("qlite.exe");
+        if beside.is_file() {
+            return Some(beside);
+        }
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let local = PathBuf::from(local);
+        for candidate in [
+            local.join("Programs").join("qlite").join("qlite.exe"),
+            local.join("qlite").join("qlite.exe"),
+        ] {
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    if let Ok(pf) = std::env::var("ProgramFiles") {
+        let candidate = PathBuf::from(pf).join("qlite").join("qlite.exe");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    if let Ok(path_env) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_env) {
+            let candidate = dir.join("qlite.exe");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+pub fn find_qlite() -> Option<PathBuf> {
+    None
+}
+
+/// Launches `qlite.exe <path>` to preview a file in its fast sandboxed viewer.
+pub fn preview_with_qlite(path: &Path) -> Result<(), String> {
+    let qlite = find_qlite().ok_or_else(|| "qlite is not installed".to_owned())?;
+    std::process::Command::new(qlite)
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
 
 #[derive(Debug, PartialEq)]
 pub enum RevealError {

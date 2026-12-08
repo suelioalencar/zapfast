@@ -3209,6 +3209,14 @@ pub enum Action {
     /// Shows a downloaded sticker large, with a favorite toggle.
     PreviewSticker(PathBuf),
     CloseStickerPreview,
+    /// Shows a downloaded PDF inside the in-app viewer.
+    OpenPdfPreview {
+        path: PathBuf,
+        title: String,
+    },
+    ClosePdfPreview,
+    /// Previews a downloaded file using the local `qlite` viewer on Windows.
+    PreviewWithQlite(PathBuf),
     OpenFile(PathBuf),
     /// Opens ZapFast's log, or shows it in its folder when no application
     /// takes it, and says so when neither works.
