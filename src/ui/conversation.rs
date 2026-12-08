@@ -9094,6 +9094,16 @@ fn context_menu(
                 } else {
                     crate::i18n::gettext(view.locale, "Open file")
                 };
+                if crate::opener::find_qlite().is_some()
+                    && widgets::menu_item(
+                        ui,
+                        &palette,
+                        Some(Icon::FileText),
+                        &crate::i18n::gettext(view.locale, "Quick preview (qlite)"),
+                    )
+                {
+                    actions.push(Action::PreviewWithQlite(path.clone()));
+                }
                 if widgets::menu_item(ui, &palette, Some(Icon::ExternalLink), &open) {
                     actions.push(Action::OpenFile(path.clone()));
                 }
@@ -13608,6 +13618,7 @@ fn attachment(
     actions: &mut Vec<Action>,
 ) {
     let palette = view.palette;
+    let is_pdf = crate::pdf::is_pdf(&media.mime, title, media.path.as_deref());
     // A business message's own buttons are at its foot, so its file says on
     // the disc that it has yet to be downloaded.
     let business = matches!(message.content, Content::Interactive { .. });
@@ -13617,6 +13628,49 @@ fn attachment(
         }
         MediaState::Failed(error) => error.clone(),
         _ => detail.to_owned(),
+    };
+    let pdf_rect = if is_pdf {
+        let preview_size = vec2(width, 150.0);
+        let rounding = CornerRadius {
+            nw: 6,
+            ne: 6,
+            sw: 2,
+            se: 2,
+        };
+        if let Some(handle) = media
+            .path
+            .as_deref()
+            .and_then(|path| crate::pdf::thumbnail_texture(ui.ctx(), path, 560))
+        {
+            let (rect, _) = ui.allocate_exact_size(preview_size, Sense::hover());
+            ui.painter().rect_filled(rect, rounding, Color32::WHITE);
+            // Crop the top of page 1 to fill the banner width, matching WhatsApp's PDF card.
+            let tex = handle.size_vec2();
+            let visible_frac =
+                ((preview_size.y / preview_size.x) * (tex.x / tex.y.max(1.0))).min(1.0);
+            egui::Image::from_texture(&handle)
+                .uv(Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, visible_frac)))
+                .corner_radius(rounding)
+                .paint_at(ui, rect);
+            ui.add_space(6.0);
+            Some(rect)
+        } else if let Some(bytes) = message.thumbnail.as_deref() {
+            let (rect, _) = ui.allocate_exact_size(preview_size, Sense::hover());
+            ui.painter().rect_filled(rect, rounding, Color32::WHITE);
+            egui::Image::from_bytes(
+                thumbnail_uri(ui.ctx(), &view.chat.id, &message.id, bytes),
+                bytes.to_vec(),
+            )
+            .maintain_aspect_ratio(false)
+            .corner_radius(rounding)
+            .paint_at(ui, rect);
+            ui.add_space(6.0);
+            Some(rect)
+        } else {
+            None
+        }
+    } else {
+        None
     };
     let (rect, cut) = card_head(
         ui,
@@ -13641,6 +13695,7 @@ fn attachment(
             }
         },
     );
+    let rect = pdf_rect.map_or(rect, |banner| banner.union(rect));
     let auto = ui.is_rect_visible(rect)
         && media.path.is_none()
         && matches!(media.state, MediaState::Idle)
@@ -13670,6 +13725,13 @@ fn attachment(
     };
     if response.clicked() && !auto {
         match &media.path {
+            Some(path) if crate::opener::find_qlite().is_some() => {
+                actions.push(Action::PreviewWithQlite(path.clone()));
+            }
+            Some(path) if is_pdf => actions.push(Action::OpenPdfPreview {
+                path: path.clone(),
+                title: title.to_owned(),
+            }),
             Some(path) => actions.push(Action::OpenFile(path.clone())),
             None if !matches!(media.state, MediaState::Downloading) => {
                 actions.push(Action::Download {
